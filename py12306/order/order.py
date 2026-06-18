@@ -394,35 +394,28 @@ class Order:
         response = self.session.post(API_GET_QUEUE_COUNT, data)
         result = response.json()
         if result.get('status', False):  # 成功
-            """
-            "data": { 
-                "count": "66",
-                "ticket": "0,73", 
-                "op_2": "false",
-                "countT": "0",
-                "op_1": "true"
-            }
-            
-            """
             # if result.get('isRelogin') == 'Y': # 重新登录 TODO
 
-            ticket = result.get('data.ticket').split(',')  # 余票列表
-            # 这里可以判断 是真实是 硬座还是无座，避免自动分配到无座
-            ticket_number = ticket[0]  # 余票
-            if ticket_number != '充足' and int(ticket_number) <= 0:
-                if self.query_ins.current_seat == SeatType.NO_SEAT:  # 允许无座
-                    ticket_number = ticket[1]
-                if not int(ticket_number):  # 跳过无座
-                    OrderLog.add_quick_log(OrderLog.MESSAGE_GET_QUEUE_INFO_NO_SEAT).flush()
-                    return False
+            ticket_str = result.get('data.ticket', '')
+            if ticket_str:  # 12306 2026年已不再返回 ticket 字段，仅当有值时检查
+                ticket = ticket_str.split(',')
+                ticket_number = ticket[0] if ticket else '0'
+                if ticket_number != '充足' and (not ticket_number.isdigit() or int(ticket_number) <= 0):
+                    if self.query_ins.current_seat == SeatType.NO_SEAT:
+                        ticket_number = ticket[1] if len(ticket) > 1 else '0'
+                    if not ticket_number.isdigit() or not int(ticket_number):
+                        OrderLog.add_quick_log(OrderLog.MESSAGE_GET_QUEUE_INFO_NO_SEAT).flush()
+                        return False
 
             if result.get('data.op_2') == 'true':
                 OrderLog.add_quick_log(OrderLog.MESSAGE_GET_QUEUE_LESS_TICKET).flush()
                 return False
 
-            current_position = int(result.get('data.countT', 0))
+            count_t = result.get('data.countT', '0')
+            current_position = int(count_t) if count_t and str(count_t).lstrip('-').isdigit() else 0
+            queue_count = result.get('data.count', '?')
             OrderLog.add_quick_log(
-                OrderLog.MESSAGE_GET_QUEUE_INFO_SUCCESS.format(current_position, ticket_number)).flush()
+                OrderLog.MESSAGE_GET_QUEUE_INFO_SUCCESS.format(current_position, queue_count)).flush()
             return True
         else:
             # 加入小黑屋

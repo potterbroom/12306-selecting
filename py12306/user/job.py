@@ -319,7 +319,7 @@ class UserJob:
             # TODO 处理获取失败情况
         return False
 
-    def request_device_id(self, force_renew = False):
+    def request_device_id(self, force_renew = False, retry=0):
         """
         获取加密后的浏览器特征 ID
         :return:
@@ -328,6 +328,8 @@ class UserJob:
         expire_time =  self.session.cookies.get('RAIL_EXPIRATION')
         if not force_renew and expire_time and int(expire_time) - time_int_ms() > 0:
             return
+        if retry >= Config().REQUEST_MAX_RETRY:
+            return self.request_device_id2()  # fallback to 12306 direct
         if 'pjialin' not in API_GET_BROWSER_DEVICE_ID:
             return self.request_device_id2()
         response = self.session.get(API_GET_BROWSER_DEVICE_ID)
@@ -353,11 +355,13 @@ class UserJob:
                        'RAIL_DEVICEID': Config().RAIL_DEVICEID,
                    })
             except Exception:
-                return self.request_device_id()
+                return self.request_device_id(force_renew, retry + 1)
         else:
-            return self.request_device_id()
+            return self.request_device_id(force_renew, retry + 1)
 
-    def request_device_id2(self):
+    def request_device_id2(self, retry=0):
+        if retry >= Config().REQUEST_MAX_RETRY:
+            return  # 放弃获取 device id
         headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.61 Safari/537.36"
         }
@@ -379,9 +383,9 @@ class UserJob:
                            'RAIL_DEVICEID': Config().RAIL_DEVICEID,
                        })
             except Exception:
-                return self.request_device_id2()
+                return self.request_device_id2(retry + 1)
         else:
-            return self.request_device_id2()
+            return self.request_device_id2(retry + 1)
 
     def login_did_success(self):
         """

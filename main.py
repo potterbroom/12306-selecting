@@ -15,7 +15,6 @@ def main():
     App.run()
     CommonLog.print_configs()
     App.did_start()
-
     App.run_check()
     Query.check_before_run()
 
